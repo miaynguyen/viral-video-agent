@@ -2,85 +2,117 @@ import sys
 import joblib
 import pandas as pd
 
-import pipeline_video  # needed so the saved pipeline can be loaded
+import pipeline_video  # noqa: F401  needed so the saved pipeline can be loaded
+import virality
 
 # ---------------------------------------------------------
-# Load the saved model and the new videos
+# Load the videos and score them with the Engineered Virality skill
 # ---------------------------------------------------------
-
-saved = joblib.load("viral_model.joblib")
-preprocessing = saved["preprocessing"]
-model = saved["model"]
-features = saved["features"]
-benchmarks = saved["benchmarks"]
-# everything save_model.py stored: the fitted pipeline, the trained model,
-# the 3 feature names, and the typical values of past viral videos
 
 file_name = sys.argv[1] if len(sys.argv) > 1 else "new_videos.csv"
 # the spreadsheet to score: give its name after the command
 # (python predict.py my_videos.xlsx), or it uses new_videos.csv
 
-if file_name.endswith(".xlsx"):
-    videos = pd.read_excel(file_name)
-else:
-    videos = pd.read_csv(file_name)
-# read a CSV or an Excel file. Needed columns (same as video_data.csv):
-# published, views, avg_watch, length, likes, shares
-# Optional description columns: hook, video_type, song_or_topic, goal
+raw = virality.load(file_name)
+mapping = virality.map_columns(raw)
+# CSV, TSV, XLSX or JSON; column names are matched loosely by the skill's scorer.
+# Framework metrics: skip rate (or views past 3s / thumbstop), retention at 5s,
+# shares or share rate, average watch time, length. The wellness export has no
+# skip rate or 5s retention, so those show as missing until an export includes them.
+
+rows = sorted(virality.score(raw, mapping), key=lambda r: r["row"])
+videos = pd.DataFrame(rows)
+# one record per video, back in file order: every metric as a rate, a pass / near / miss
+# check per target, the distribution stage, and the primary fix in the skill's gate order
+# (skip rate, then 5s retention, then share rate, then average watch time)
+
+for metric in virality.TARGETS:
+    videos[metric + "_check"] = [
+        "missing" if c is None else "near" if c == "near" else "hit" if c else "miss"
+        for c in (r["checks"][metric] for r in rows)
+    ]
+videos["missing"] = [
+    ", ".join(virality.METRIC_LABELS[m] for m in virality.TARGETS if r["checks"][m] is None)
+    for r in rows
+]
+videos = videos.drop(columns=["checks"])
 
 # ---------------------------------------------------------
-# Predict the chance of going viral
+# Baseline: the model trained on the wellness account
 # ---------------------------------------------------------
 
-videos["post_day"] = pd.to_datetime(videos["published"]).dt.day_name()
-X = pd.DataFrame(preprocessing.transform(videos[["views", "avg_watch", "length", "likes", "shares", "post_day"]]),
-                 columns=preprocessing.get_feature_names_out())[features].values
-# prepare the new videos exactly like the training data (same pipeline, same settings)
+saved = joblib.load("viral_model.joblib")
+preprocessing, model, features = saved["preprocessing"], saved["model"], saved["features"]
+# saved by save_model.py: the fitted pipeline, the logistic regression and its 3 features
+# (average watch time, share of the video watched, share rate)
 
-videos["viral_chance"] = model.predict_proba(X)[:, 1]
-videos["prediction"] = ["Likely viral" if p >= 0.5 else "Likely not viral" for p in videos["viral_chance"]]
-# probability of passing 100k views, and the yes/no call at the 0.5 threshold
+model_input = pd.DataFrame({
+    "views": videos["views"],
+    "avg_watch": videos["avg_watch_time"],
+    "length": videos["length"],
+    "likes": videos["like_rate"] / 100 * videos["views"],
+    "shares": videos["share_rate"] / 100 * videos["views"],
+    "post_day": pd.to_datetime(videos["date"] if "date" in videos else pd.Series(index=videos.index, dtype=object),
+                               errors="coerce").dt.day_name(),
+})
+# rebuild the columns the pipeline was trained on from the scorer's rates,
+# so exports that give rates instead of counts still work
 
-# ---------------------------------------------------------
-# Diagnose: compare each metric to past viral videos
-# ---------------------------------------------------------
-
-videos["completion_rate"] = videos["avg_watch"] / videos["length"]
-videos["share_rate"] = videos["shares"] / videos["views"]
-# the same metrics the model uses, in their original units
-
-metric_names = {"avg_watch": "Average watch time",
-                "completion_rate": "Completion rate",
-                "share_rate": "Share rate"}
-
-for metric in metric_names:
-    videos[metric + "_vs_viral"] = videos[metric] / benchmarks[metric]
-# each metric as a share of the typical viral video's value
-# (1.0 = matches viral videos, 0.6 = 60% of the viral level)
-
-ratio_columns = [m + "_vs_viral" for m in metric_names]
-videos["weakest_metric"] = videos[ratio_columns].idxmin(axis=1).str.replace("_vs_viral", "").map(metric_names)
-videos["strongest_metric"] = videos[ratio_columns].idxmax(axis=1).str.replace("_vs_viral", "").map(metric_names)
-# the metric furthest below the viral level is what to fix first
+scoreable = model_input[["views", "avg_watch", "length", "shares"]].notna().all(axis=1)
+videos["viral_chance"] = float("nan")
+if scoreable.any():
+    X = pd.DataFrame(preprocessing.transform(model_input[scoreable]),
+                     columns=preprocessing.get_feature_names_out())[features].values
+    videos.loc[scoreable, "viral_chance"] = model.predict_proba(X)[:, 1]
+videos["prediction"] = videos["viral_chance"].map(
+    lambda p: "Not scored" if pd.isna(p) else "Likely viral" if p >= 0.5 else "Likely not viral")
+# chance of passing 100k views by the wellness account's standard; videos without
+# views, watch time, length and shares can't be scored by the model
 
 # ---------------------------------------------------------
 # Report
 # ---------------------------------------------------------
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+def show(metric, row):
+    value = row[metric]
+    if pd.isna(value):
+        return "—"
+    return f"{value:.1f} s" if metric == "avg_watch_time" else f"{value:.2f}%"
+
 for i, row in videos.iterrows():
-    print(f"\nVideo {i + 1} (posted {row['published']})")
-    print(f"  Prediction: {row['prediction']} ({row['viral_chance']:.0%} chance of 100k+ views)")
-    print(f"  Average watch time: {row['avg_watch']:.1f} s   (viral videos: {benchmarks['avg_watch']:.1f} s)")
-    print(f"  Completion rate:    {row['completion_rate']:.0%}      (viral videos: {benchmarks['completion_rate']:.0%})")
-    print(f"  Share rate:         {row['share_rate']:.2%}    (viral videos: {benchmarks['share_rate']:.2%})")
-    print(f"  Weakest metric: {row['weakest_metric']}   Strongest metric: {row['strongest_metric']}")
+    posted = f" (posted {row['date']})" if pd.notna(row.get("date")) else ""
+    views = f"{row['views']:,.0f} views" if pd.notna(row["views"]) else "views not given"
+    print(f"\nVideo {i + 1}{posted}: {views} · stage: {row['stage']}")
+    if pd.notna(row["viral_chance"]):
+        print(f"  Baseline model (wellness account): {row['prediction']}, "
+              f"{row['viral_chance']:.0%} chance of 100k+ views")
+    for metric, label in virality.METRIC_LABELS.items():  # gate order
+        op, target, _ = virality.TARGETS[metric]
+        unit = "s" if metric == "avg_watch_time" else "%"
+        print(f"  {label:<19}{show(metric, row):>9}   {'target ' + op + ' ' + format(target, 'g') + unit:<14}"
+              f"{row[metric + '_check']}")
+    if isinstance(row.get("watch_note"), str):
+        print(f"  ({row['watch_note']})")
+    print(f"  Primary fix: {row['primary_fix']}")
 
-context_columns = [c for c in ["hook", "video_type", "song_or_topic", "goal"] if c in videos.columns]
-# optional description columns the manager can fill in; they are passed on to the AI layer
-# so its advice can refer to the actual video (they are not used by the model)
+context_columns = [c for c in ["hook", "video_type", "song_or_topic", "goal", "topic"] if c in raw.columns]
+for c in context_columns:
+    videos["context_" + c] = raw[c].values
+# optional description columns the team can fill in; the AI layer uses them to make the
+# advice specific to the video (the scorer and the model don't use them)
 
-output = videos[["published", "viral_chance", "prediction", "avg_watch", "completion_rate", "share_rate"]
-                + ratio_columns + ["weakest_metric", "strongest_metric"] + context_columns]
-output.to_csv("predictions.csv", index=False)
-print("\nSaved predictions.csv")
-# save the results; the next step (the AI layer) reads this file to write the suggestions
+columns = (["date", "post_id", "views", "viral_chance", "prediction", "stage"]
+           + list(virality.TARGETS) + [m + "_check" for m in virality.TARGETS]
+           + ["length", "watch_pct_of_length", "watch_note", "primary_gate", "primary_fix", "missing",
+              "composite"] + ["context_" + c for c in context_columns])
+videos.reindex(columns=columns).to_csv("predictions.csv", index=False)
+
+ranked = sorted(rows, key=lambda r: r["composite"], reverse=True)
+unmapped = [c for c in raw.columns if c not in mapping.values()]
+with open("scorecard.md", "w", encoding="utf-8") as f:
+    f.write(virality.report(ranked, mapping, unmapped))
+print("\nSaved predictions.csv (one row per video) and scorecard.md (the skill's ranked scorecard)")
+# the next step (agent.py) reads predictions.csv to write the advice

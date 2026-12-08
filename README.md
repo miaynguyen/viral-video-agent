@@ -6,6 +6,42 @@
 - **ML pipeline:** `save_model.py`, `pipeline_video.py`
 - **Agent:** `agent.py`, `predict.py`
 - **Playbook:** `playbook.md`
+- **Engineered Virality skill:** `.claude/skills/engineered-virality/`
+
+## Engineered Virality upgrade
+
+The pipeline now runs on the Engineered Virality skill (`.claude/skills/engineered-virality`, from the IDSN 579 "Engineered Virality" lecture). The wellness creator's data and the model trained on it are unchanged; the skill replaces the "weakest metric vs. this account's viral medians" rule with the framework's targets and gate order.
+
+**Pipeline:** spreadsheet → skill scorer (scorecard against the framework targets, distribution stage, primary fix in gate order) + baseline model (chance of 100k+ views, trained on the wellness account) → playbook by lever → Claude writes the verdict, fixes and next hooks → automatic check
+
+| Gate (in order) | Metric | Target | Lever |
+|---|---|---|---|
+| 1 | Skip rate (left in the first 3 s) | under 40% | Hook |
+| 2 | Retention at 5 s | 50% or more | Hook / first 5 s |
+| 3 | Share rate | over 6% | Value of content |
+| 4 | Average watch time | over 21 s (videos under 21 s: 70% of the length watched) | Retention tactics |
+
+The first target a video misses is its primary fix. A video that clears every target it has data for is told to repeat the format (simulate it).
+
+**What changed**
+- `.claude/skills/engineered-virality/`: the skill itself (SKILL.md, framework notes, `scripts/analyze_posts.py`). Claude Code loads it as a project skill when this repo is open. Small changes to the scorer: it recognizes a `published` date column, keeps each row's position, gives the primary fix as a code (`primary_gate`), and writes its files as UTF-8 so it runs on Windows.
+- `virality.py`: loads the skill's scorer and text, so the pipeline has no second copy of the targets or the gate order.
+- `predict.py`: scores any export the skill can read (CSV, TSV, XLSX, JSON; column names matched loosely), adds the baseline model's probability, and writes `predictions.csv` plus the skill's ranked `scorecard.md`.
+- `playbook.md`: reorganized by lever (hook, retention tactics, value of content, distribution), with the framework's open loops, simulation and topic signals added to the original researched tactics.
+- `agent.py`: Claude gets the skill, the framework notes and the playbook. Each response has a verdict, a scorecard written by code, 2 fixes for the failing lever (1 for a video on target), 3 new hooks and a line on missing metrics. The automatic check also flags numbers that weren't in the input.
+- `examples/lecture_case_study.csv`: the lecture's case-study posts (skip rate, share rate, watch time), to see every gate in action.
+
+**Data note.** The wellness export has views, watch time, length, likes and shares, but no skip rate or 5 s retention, so those two gates show as missing for these videos and the scorecard starts at share rate. Add Instagram's skip rate (or views past 3 s) and retention at 5 s to an export and the scorer uses them automatically.
+
+**Run it**
+```
+pip install -r requirements.txt
+python save_model.py                              # once: trains the baseline model on the wellness data
+python predict.py                                 # or: python predict.py examples/lecture_case_study.csv
+ant auth login                                    # or set ANTHROPIC_API_KEY
+python agent.py                                   # writes advice.md (RUN_MODE=manual writes prompt_for_claude.md instead)
+```
+`advice.md` in the repo is still the sample from the original pipeline; running `agent.py` replaces it. The sections below describe the original prototype.
 
 
 # Post Agent: telling artist marketing teams what to fix in their next short-form video

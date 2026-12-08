@@ -1,52 +1,79 @@
 # Short-Form Video Playbook
 
-Tactics for improving the three metrics the viral prediction model uses. The agent picks the section that matches a video's weakest metric. Every tactic is a hypothesis to test on the next video, not a guarantee.
+Tactics for each creative lever in the Engineered Virality framework (the skill in `.claude/skills/engineered-virality`). The scorer checks every video against the framework's targets in gate order — skip rate, then 5s retention, then share rate, then average watch time — and the first target a video misses is its primary fix. The agent takes its tactics from the section for that lever. Every tactic is a hypothesis to test on the next video.
 
-## Why these three metrics matter
+## Why these metrics
 
-Meta's own explanation of Facebook Reels ranking says it predicts how long a viewer will watch a reel, using signals like how many times others have watched it to completion. It also predicts whether a viewer will share, like or comment. Watch time, completion and shares are therefore direct inputs to distribution, not just vanity numbers.
+Meta's explanation of Facebook Reels ranking says it predicts how long a viewer will watch a reel, using signals such as how many times others watched it to completion, and whether a viewer will share, like or comment. Watch time and shares feed distribution directly.
 Source: Meta Transparency Center, "Facebook Reels AI system" (https://transparency.meta.com/features/explaining-ranking/fb-reels/)
 
-In this account's data (649 Facebook Reels), completion rate was the strongest single predictor of passing 100k views, followed by average watch time, then share rate. Like rate barely mattered.
+The framework puts skip rate first and share rate second on Instagram. TikTok's "What impacts your views" panel lists, in order: skip rate, share rate, like rate, save rate, repost rate, comment rate. In the lecture's case study, two posts from the same account had similar watch time; the one at ~32% skip and ~6% share passed 3M views, the one at ~42% skip and ~4% share stopped near 74K.
+
+| Lever | Metric | Target |
+|---|---|---|
+| Hook | Skip rate (left in the first 3 seconds) | under 40% |
+| Hook / first 5s | Retention at 5 seconds | 50% or more still watching |
+| Value of content | Share rate | over 6% |
+| Retention tactics | Average watch time | over 21 s (videos under 21 s: 70% of the length watched) |
 
 ---
 
-## 1. Average watch time (viral benchmark: about 22 seconds)
+## 1. Hook — skip rate and 5s retention
 
-**What a low number means:** viewers leave early, usually in the first few seconds. The hook did not earn attention.
+**What a miss means:** viewers swipe away before the video starts paying off. The first frame and first line didn't earn the next three seconds.
 
 **Tactics**
-1. **Rework the first 3 seconds.** Meta's creator guidance says the first few seconds decide whether viewers keep watching, and recommends checking the retention curve to see where people drop off. Start on the most interesting moment, not an introduction.
+1. **Open on the most interesting moment.** Meta's creator guidance says the first few seconds decide whether viewers keep watching, and recommends checking the retention curve to see where people drop off. Start on the result, the reaction or the surprising line, not an introduction.
 2. **Put a person speaking on screen right away.** An Emplifi analysis of Facebook Reels found that videos with human speech in the first 3 seconds had about 25% higher 10-second retention than music-only videos, and a person on screen in the first 3 seconds lifted 10-second retention by about 10%.
-3. **Open a question the video answers later.** Lead with a specific promise or problem ("the one mistake that…") and deliver the payoff near the end, so viewers have a reason to stay.
+3. **Open a loop in the first line.** Leave part of the story unresolved so the viewer has a reason to stay. Four kinds: a cliffhanger ("I was about to sign the deal of my life… but then…"), a mystery ("There's one decision every great leader makes, but almost nobody talks about it"), a promised payoff ("By the end, you'll know the three words that…"), a delayed reveal ("I'll share the biggest mistake I ever made — but not until the end").
+4. **Simulate a hook that already worked.** Keep the structure of a proven hook from your own top posts or the niche and change the "meat": "AVOID these three drinks because they can make your skin look older" → "AVOID these 3 things because they will make your skin look older".
 
 **Avoid:** explicit "watch until the end" prompts. Meta lists these as engagement bait unless the payoff is genuinely meaningful.
 
 ---
 
-## 2. Completion rate (viral benchmark: about 35%)
+## 2. Retention tactics — average watch time
 
-**What a low number means:** viewers start watching but quit before the end. The video is too long for its content, or the middle drags.
+**What a miss means:** viewers get past the hook but leave before the end. The middle drags, or the payoff arrives too early.
 
 **Tactics**
-1. **Cut the length to fit one idea.** A short video should carry one claim and its payoff. Trim setup, repeated points and slow transitions. If the retention curve slides steadily with no single drop, the fix is tighter pacing.
-2. **Move the payoff later and end on it.** A drop halfway through usually means the payoff came too early or the topic changed. End right after the payoff, with no long outro.
-3. **Make the ending connect back to the start.** An ending that closes the question from the hook, or loops naturally into the first frame, encourages viewers to finish and rewatch.
+1. **Keep the hook's loop open until the end.** Deliver the payoff the first line promised near the end, not halfway through. A drop in the middle of the retention curve usually means the payoff came early or the topic changed.
+2. **Cut the video to one idea.** Trim setup, repeated points and slow transitions. If the retention curve slides steadily with no single drop, the fix is tighter pacing.
+3. **End on the payoff and connect back to the start.** Finish right after the payoff, with no long outro. An ending that closes the hook's question, or loops into the first frame, encourages viewers to finish and rewatch.
+4. **For videos under 21 seconds, build for the loop.** Short videos are judged on the share of the length watched (70% or more). A clean loop point and a final beat that sends the viewer back to the start lift it.
 
 ---
 
-## 3. Share rate (viral benchmark: about 0.45%, roughly 4–5 shares per 1,000 views)
+## 3. Value of content — share rate
 
-**What a low number means:** people watch but don't send it to anyone. It lacks an emotional charge or a "this is so you" moment.
+**What a miss means:** people watch but don't send it to anyone. It lacks an emotional charge, a useful takeaway, or a "this is so you" moment.
 
 **Tactics**
-1. **Aim for high-arousal emotion.** Research by Berger and Milkman (Journal of Marketing Research, 2012) found that content evoking high-arousal emotions (awe, amusement, surprise, even anxiety) is shared more than low-arousal content (contentment, sadness). Positive high-arousal content is the safest bet for a brand.
+1. **Aim for high-arousal emotion.** Berger and Milkman (Journal of Marketing Research, 2012) found that content evoking high-arousal emotions (awe, amusement, surprise, even anxiety) is shared more than low-arousal content (contentment, sadness). Positive high-arousal content is the safest bet for a brand.
 2. **Make it about the viewer's friend.** Frame the content around a relatable situation or a specific type of person ("for anyone who…") so viewers think of someone to send it to.
-3. **Give one useful takeaway worth passing on.** A clear, practical tip or surprising fact gives people a reason to share it as helpful information.
+3. **Give one useful takeaway worth passing on.** A clear, practical tip or a surprising fact gives people a reason to share it as help.
+4. **Make it identity-affirming for the niche.** Content that says something the niche recognizes about itself gets sent inside that community.
+
+---
+
+## 4. Distribution and topic signals
+
+Use this section when a post stalls early, whatever its scorecard says.
+
+- **~300 views means the post never left the test audience.** The platform tests a post in widening rings: test audience → micro community ("Tok") → macro community → the masses.
+- **If the algorithm can't tell where to put a post, it doesn't put it anywhere.** Say the topic in the first spoken line, put it in on-screen text and in the caption, and keep one topic per post. On TikTok, a specific keyword suggestion above the comments means the post was categorized; a generic "Find related content" means it wasn't.
+- **Warm up every new account.** Follow and engage in the niche, skip off-niche content, and once the For You page is trained, save the top-performing posts into a content bank as research.
+
+---
+
+## When nothing is working: simulation over synthesis
+
+Synthesis is making something new from your own taste. Simulation is taking something that already worked and reusing its structure, moving it to another medium, or borrowing its hook. When a lever won't move, keep a proven hook and change the body.
 
 ---
 
 ## Sources
+- Engineered Virality lecture (IDSN 579 SMI 5, Prof. Thomas Dadourian, USC Iovine and Young Academy): targets, gate order, case study, open loops, simulation, distribution rings. Notes in `.claude/skills/engineered-virality/references/framework.md`.
 - Meta Transparency Center, Facebook Reels ranking explanation: https://transparency.meta.com/features/explaining-ranking/fb-reels/
 - Meta for Creators, video best practices: https://creators.facebook.com/three-video-best-practices/
 - Emplifi, Facebook Reels data (human speech and presence): https://emplifi.io/resources/facebook-reels-data/
